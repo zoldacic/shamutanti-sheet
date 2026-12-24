@@ -1,0 +1,7 @@
+{
+  "name": "shamutanti-sheet",
+  "private": true,
+  "type": "module",
+  "scripts": { "start": "python3 -m http.server 8080 --directory public", "test": "node --test" },
+  "devDependencies": { "playwright": "1.63.0" }
+}

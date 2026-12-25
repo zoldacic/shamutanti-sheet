@@ -52,8 +52,18 @@ textarea{min-height:150px;resize:vertical}label{display:block;font-weight:700;ma
 form.add{display:flex;gap:8px;margin-top:10px}form.add input{flex:1}
 nav{background:var(--nav);padding:6px max(6px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px));display:flex;justify-content:center}
 nav button{flex:1;max-width:128px;background:none;border:0;color:#dbe8bd;padding:8px 2px;font-size:16px}nav button[aria-current]{background:#f4bd45;color:#24180a}
-#toast{position:fixed;left:16px;right:16px;bottom:calc(72px + env(safe-area-inset-bottom,0px));max-width:608px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:8px;z-index:3;font-weight:500}
-#toast span{flex:1}#toast button{background:none;color:inherit;border-color:currentColor}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(72px + env(safe-area-inset-bottom,0px));max-width:608px;margin:auto;background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;z-index:3;font-weight:500}#toast .dice,#tr{flex-basis:100%}#tr{display:flex;gap:8px}#tr button{flex:1;padding:8px 4px}
+#toast #tt{flex:1}#toast button{background:none;color:inherit;border-color:currentColor}
+.dice{display:flex;flex-wrap:wrap;gap:10px 22px;padding:6px 4px}.dice>div{display:flex;align-items:center;gap:16px;font-weight:700;perspective:500px}
+.tilt{width:38px;height:38px;transform-style:preserve-3d;transform:rotateX(-7deg) rotateY(-9deg)}
+.die{position:relative;display:block;width:38px;height:38px;transform-style:preserve-3d;transform:translate(0,0) rotateX(var(--x)) rotateY(var(--y))}
+.fresh .die{animation:throw .85s cubic-bezier(.2,.75,.3,1) backwards}.fresh .die.b{animation-duration:1s}.fresh+.after{animation:show .2s .85s backwards}
+@keyframes throw{from{transform:translate(90px,-60px) rotateX(calc(var(--x) + 720deg)) rotateY(calc(var(--y) - 540deg))}}@keyframes show{from{opacity:0}}
+.die i{position:absolute;inset:0;border-radius:6px;background:#fff6dc;border:1px solid #cdb98a;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:5px;backface-visibility:hidden}
+.die i:nth-child(even){background:#efe0b8}.die u{width:7px;height:7px;border-radius:50%;background:#2a1a10;place-self:center}.die i:first-child u{background:#b3261a;width:11px;height:11px}
+.small .tilt,.small .die{width:28px;height:28px}.small.dice{padding:10px 2px 0}.small.dice>div{gap:12px}.small .die i{padding:3px}.small .die u{width:5px;height:5px}.small .die i:first-child u{width:8px;height:8px}
+@media(prefers-reduced-motion:reduce){.fresh .die,.fresh+.after{animation:none!important}}
+nav .throw{flex:none;width:48px;padding:0;display:grid;place-items:center}
 dialog{width:min(560px,calc(100% - 24px));max-height:88%;overflow:auto;border:0;border-radius:18px;padding:20px;background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0b1207b0}
 dialog .row{margin-top:18px}.pick{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pick label{margin:0;border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 12px;display:flex;gap:8px;align-items:center}.pick input{width:20px;min-height:20px;accent-color:var(--moss)}
 </style></head><body>
@@ -62,7 +72,7 @@ dialog .row{margin-top:18px}.pick{display:grid;grid-template-columns:1fr 1fr;gap
 <div class="top"><div><h1 id="nm">Sorcery!</h1><p id="sub">The Shamutanti Hills</p></div><button id="undo" data-a="undo" hidden>Undo</button><button data-a="dlg:menu">Menu</button></div></header>
 <main id="main"></main></div>
 <nav id="nav" aria-label="Sections"></nav>
-<div id="toast" role="status" hidden><span id="tt"></span><button id="tu" data-a="undo">Undo</button><button data-a="hush">Close</button></div>
+<div id="toast" role="status" hidden><div id="td" class="dice" hidden></div><span id="tt"></span><button id="tu" data-a="undo">Undo</button><button data-a="hush">Close</button><div id="tr" hidden><button data-a="roll:1">Throw 1</button><button data-a="roll:2">Throw 2</button><button data-a="roll:3">Throw 3</button></div></div>
 <dialog id="dlg"></dialog><input id="file" type="file" accept=".json,application/json" aria-label="Backup file" hidden>
 <script>
 {
@@ -76,9 +86,14 @@ const C=()=>{const c=S.chars[S.cur];return c&&!c.deleted?c:null},live=()=>Object
 const local=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{say('This browser is not letting the app save. Your progress will be lost when you close it.')}};
 function touch(c){c.upd=Date.now();local()}
 // every change goes through here, so every change can be undone
-function change(fn,msg){const c=C();if(!c)return;hist.push([c.id,JSON.stringify(c)]);if(hist.length>40)hist.shift();const r=fn(c);touch(c);draw();const m=r||msg;if(m)say(m,true)}
-function say(m,u){$('tu').hidden=!u;$('tt').textContent=m;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,6000)}
-const luckRoll=c=>{const a=d6(),b=d6(),ok=a+b<=c.luck,was=c.luck;c.luck=Math.max(0,c.luck-1);return{ok,t:`Rolled ${a} + ${b} = ${a+b} against Luck ${was}: ${ok?'lucky':'unlucky'}`}};
+function change(fn,msg){const c=C();if(!c)return;hist.push([c.id,JSON.stringify(c)]);if(hist.length>40)hist.shift();const r=fn(c);touch(c);draw();const m=r||msg;if(m)say(m.t||m,true,m.d)}
+// 3D dice. Faces: 1 front, 6 back, 3 right, 4 left, 2 top, 5 bottom; TURN brings a face to the front.
+const PIPS=[[],[5],[1,9],[1,5,9],[1,3,7,9],[1,3,5,7,9],[1,3,4,6,7,9]],FACES=[[1,'0,1,0,0deg'],[6,'0,1,0,180deg'],[3,'0,1,0,90deg'],[4,'0,1,0,-90deg'],[2,'1,0,0,90deg'],[5,'1,0,0,-90deg']],TURN={1:[0,0],6:[0,180],3:[0,-90],4:[0,90],2:[-90,0],5:[90,0]};
+const die=(n,k,z)=>`<span class="tilt"><b class="die ${k%2?'b':''}" style="--x:${TURN[n][0]}deg;--y:${TURN[n][1]}deg">${FACES.map(([f,t])=>`<i style="transform:rotate3d(${t}) translateZ(${z}px)">${PIPS[f].map(q=>`<u style="grid-area:${Math.ceil(q/3)}/${(q-1)%3+1}"></u>`).join('')}</i>`).join('')}</b></span>`;
+const diceHtml=(g,z=19)=>g.map(x=>`<div role="img" aria-label="${esc(x.l||'Dice')}: ${x.d.join(', ')}">${x.l?`<span>${esc(x.l)}</span>`:''}${x.d.map((n,k)=>die(n,k,z)).join('')}</div>`).join('');
+let fresh=false;
+function say(m,u,dice,tray){$('tu').hidden=!u;$('td').hidden=!dice;$('td').className='dice fresh';$('td').innerHTML=dice?diceHtml(dice):'';$('tt').className=dice?'after':'';$('tt').textContent=m;$('tr').hidden=!tray;$('toast').hidden=false;clearTimeout(toastT);if(!tray)toastT=setTimeout(()=>$('toast').hidden=true,dice?8000:6000)}
+const luckRoll=c=>{const a=d6(),b=d6(),ok=a+b<=c.luck,was=c.luck;c.luck=Math.max(0,c.luck-1);return{ok,d:[a,b],t:`Rolled ${a} + ${b} = ${a+b} against Luck ${was}: ${ok?'lucky':'unlucky'}`}};
 const kit=()=>[{id:uid(),n:'Sword',q:1},{id:uid(),n:'Backpack',q:1}];
 
 const act={
@@ -89,9 +104,10 @@ const act={
   close(){$('dlg').close()},
   st(k,d){change(c=>{c[k]=clamp(c[k]+ +d,0,c[k+'0'])})},
   res(k,d){change(c=>{c[k]=Math.max(0,c[k]+ +d)})},
-  testLuck(){change(c=>luckRoll(c).t+'. Luck is now '+c.luck+'.')},
-  testSkill(){const c=C(),a=d6(),b=d6();say(`Rolled ${a} + ${b} = ${a+b} against Skill ${c.skill}: ${a+b<=c.skill?'success':'failure'}.`)},
-  roll(n){const r=Array.from({length:+n},d6);say(n>1?`Rolled ${r.join(' + ')} = ${r.reduce((a,b)=>a+b)}`:`Rolled ${r[0]}`)},
+  testLuck(){change(c=>{const r=luckRoll(c);return{t:r.t+'. Luck is now '+c.luck+'.',d:[{d:r.d}]}})},
+  testSkill(){const c=C(),a=d6(),b=d6();say(`Rolled ${a} + ${b} = ${a+b} against Skill ${c.skill}: ${a+b<=c.skill?'success':'failure'}.`,false,[{d:[a,b]}])},
+  roll(n){const d=Array.from({length:clamp(+n,1,3)},d6);say(d.length>1?`${d.join(' + ')} = ${d.reduce((a,b)=>a+b)}`:`You rolled ${d[0]}`,false,[{d}],true)},
+  tray(){if(!$('toast').hidden&&!$('tr').hidden)act.hush();else say('How many dice?',false,null,true)},
   eat(){change(c=>{const g=c.ate?1:2,b=c.stamina;c.food--;c.ate=true;c.stamina=Math.min(c.stamina0,b+g);return`Ate a meal. Stamina +${c.stamina-b}.`})},
   night(){change(c=>{const h=!c.ate;if(h)c.stamina=Math.max(0,c.stamina-3);c.ate=false;c.day++;return h?`Day ${c.day}. No food yesterday: Stamina −3.`:`Day ${c.day}. You ate yesterday, so no loss.`})},
   libra(k){$('dlg').close();change(c=>{c.libra=true;if(k==='heal'){for(const s of['skill','stamina','luck'])c[s]=c[s+'0'];return'Libra restores Skill, Stamina and Luck.'}if(k==='cure'){c.curses=[];return'Libra lifts every curse and disease.'}return'Libra helps you escape. Follow the text.'})},
@@ -105,11 +121,12 @@ const act={
   round(){change(c=>{const f=c.foes.find(x=>x.id===c.foe);const a=d6(),b=d6(),x=d6(),y=d6(),me=a+b+c.skill+c.mod,it=x+y+f.skill;c.rnd++;
     let r;c.last=null;if(me>it){c.last={won:true,pre:f.stamina,id:f.id};f.stamina=Math.max(0,f.stamina-2);r=f.stamina?`You wound ${f.n} for 2.`:`${f.n} is defeated!`;if(!f.stamina)c.last=null}
     else if(it>me){c.last={won:false,pre:c.stamina};c.stamina=Math.max(0,c.stamina-2);r=`${f.n} wounds you for 2.`}else r='Blades clash. No one is hurt.';
+    c.throw=[{l:'You',d:[a,b]},{l:f.n,d:[x,y]}];fresh=true;
     c.log=`Round ${c.rnd}\nYou: ${a} + ${b} + Skill ${c.skill}${c.mod?(c.mod>0?' + ':' − ')+Math.abs(c.mod):''} = ${me}\n${f.n}: ${x} + ${y} + Skill ${f.skill} = ${it}\n${r}`})},
-  fightLuck(){change(c=>{const l=c.last,r=luckRoll(c);c.last=null;let t;if(l.won){const f=c.foes.find(x=>x.id===l.id),d=r.ok?4:1;f.stamina=Math.max(0,l.pre-d);t=`The wound does ${d} instead of 2.`+(f.stamina?'':` ${f.n} is defeated!`)}
+  fightLuck(){change(c=>{const l=c.last,r=luckRoll(c);c.last=null;c.throw=[{l:'Luck',d:r.d}];fresh=true;let t;if(l.won){const f=c.foes.find(x=>x.id===l.id),d=r.ok?4:1;f.stamina=Math.max(0,l.pre-d);t=`The wound does ${d} instead of 2.`+(f.stamina?'':` ${f.n} is defeated!`)}
     else{const d=r.ok?1:3;c.stamina=Math.max(0,l.pre-d);t=`You lose ${d} instead of 2.`}c.log+=`\n${r.t}. ${t}`})},
-  flee(){change(c=>{c.stamina=Math.max(0,c.stamina-2);c.foes=[];c.foe=null;c.log='';c.last=null;c.rnd=0},'You escape. Stamina −2.')},
-  endFight(){change(c=>{c.foes=[];c.foe=null;c.log='';c.last=null;c.rnd=0;c.mod=0},'Fight cleared.')},
+  flee(){change(c=>{c.stamina=Math.max(0,c.stamina-2);c.foes=[];c.foe=null;c.log='';c.throw=null;c.last=null;c.rnd=0},'You escape. Stamina −2.')},
+  endFight(){change(c=>{c.foes=[];c.foe=null;c.log='';c.throw=null;c.last=null;c.rnd=0;c.mod=0},'Fight cleared.')},
   back(id){change(c=>{const e=c.trail.find(x=>x.id===id),keep={trail:c.trail,notes:c.notes,name:c.name,id:c.id,upd:c.upd};Object.assign(c,JSON.parse(e.snap),keep);return`Back at reference ${e.ref}, as you were then.`})},
   use(id){S.cur=id;local();$('dlg').close();draw()},
   del(){const c=C();$('dlg').close();change(c=>{c.deleted=true});S.cur=live()[0]?.id||null;local();draw();say(`${c.name} deleted.`)},
@@ -119,7 +136,8 @@ const act={
     if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[file]})){try{await navigator.share({files:[file]});return}catch(e){if(e.name==='AbortError')return}}
     const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);$('dlg').close();say('Backup saved to your downloads.')},
   restore(){$('file').click()},
-  rollNew(){const f=$('f');const w=f.kind.value==='wizard';f.skill.value=d6()+(w?4:6);f.stamina.value=d6()+d6()+12;f.luck.value=d6()+6}
+  rollNew(){const f=$('f'),D={skill:[d6()],stamina:[d6(),d6()],luck:[d6()]};f.skill.value=D.skill[0]+(f.kind.value==='wizard'?4:6);f.stamina.value=D.stamina[0]+D.stamina[1]+12;f.luck.value=D.luck[0]+6;
+    for(const k in D){const e=$('r-'+k);e.className='dice small fresh';e.dataset.n=D[k][0];e.innerHTML=diceHtml([{d:D[k]}],14)}}
 };
 
 const snapOf=c=>{const{trail,notes,...r}=c;return JSON.stringify(r)};
@@ -142,7 +160,7 @@ const dialogs={
   hero(a){const c=a==='edit'?C():{kind:'warrior',name:''},w=c.kind==='wizard';return`<h2>${a==='edit'?'Edit character':'New character'}</h2>${inp('name','Name',c.name,'maxlength="40"')}
    <label id="kl">Play as</label><div class="pick" role="group" aria-labelledby="kl"><label><input type="radio" id="k1" name="kind" value="warrior" ${w?'':'checked'}>Warrior</label><label><input type="radio" id="k2" name="kind" value="wizard" ${w?'checked':''}>Wizard</label></div>
    <p class="soft">Skill is one die + 6 for a warrior, + 4 for a wizard. Stamina is two dice + 12. Luck is one die + 6.</p>
-   <div class="trio"><div>${inp('skill','Skill',c.skill0??'',N)}</div><div>${inp('stamina','Stamina',c.stamina0??'',N)}</div><div>${inp('luck','Luck',c.luck0??'',N)}</div></div>
+   <div class="trio"><div>${inp('skill','Skill',c.skill0??'',N)}<div id="r-skill"></div></div><div>${inp('stamina','Stamina',c.stamina0??'',N)}<div id="r-stamina"></div></div><div>${inp('luck','Luck',c.luck0??'',N)}<div id="r-luck"></div></div></div>
    <p class="soft">These are your initial scores. Roll here, or type in your own dice.</p>${a==='edit'?'':'<div class="row"><button type="button" data-a="rollNew">Roll the dice</button></div>'}${save(a==='edit'?'Save':'Begin')}`},
   foe(){return`<h2>Add an enemy</h2>${inp('n','Name','','maxlength="40"')}<div class="pick"><div>${inp('skill','Skill','',N)}</div><div>${inp('stamina','Stamina','',N)}</div></div>${save('Add')}`},
   libra(){return`<h2>Call on Libra</h2><p>Your goddess helps once in each book. Choose how.</p><div class="row" style="flex-direction:column"><button type="button" class="go" data-a="libra:heal">Restore Skill, Stamina and Luck</button><button type="button" class="go" data-a="libra:cure">Remove curses and diseases</button><button type="button" class="go" data-a="libra:flee">Escape danger</button><button type="button" data-a="close">Not now</button></div>`},
@@ -162,15 +180,14 @@ const list=(k,a,empty)=>a.length?a.map(x=>`<div class="li"><div>${esc(x.n)}</div
 const add=(k,ph,n='n',x='')=>`<form class="add" data-s="${k}"><input id="a-${k}" name="${n}" aria-label="${ph}" placeholder="${ph}" autocomplete="off" ${x}><button class="go">Add</button></form>`;
 const views={
   sheet:c=>`${stam(c)}<div class="pick">${small('skill','Skill',c)}${small('luck','Luck',c)}</div>
-   <div class="row" style="margin-top:8px"><button class="go" data-a="testLuck">Test your Luck</button><button data-a="testSkill">Test Skill</button></div><div class="row" style="margin-top:8px"><button data-a="roll:1">Roll 1 die</button><button data-a="roll:2">Roll 2 dice</button></div>
+   <div class="row" style="margin-top:8px"><button class="go" data-a="testLuck">Test your Luck</button><button data-a="testSkill">Test Skill</button></div><div class="row" style="margin-top:8px"><button data-a="roll:1">Throw 1 die</button><button data-a="roll:2">Throw 2 dice</button></div>
    <h2>Day ${c.day}</h2><p>${c.food} ${c.food===1?'meal':'meals'} left. ${c.ate?'You have eaten today.':'You have not eaten today.'}</p><div class="row"><button data-a="eat" ${c.food?'':'disabled'}>Eat (+${c.ate?1:2} Stamina)</button><button data-a="night">End the day${c.ate?'':' (−3 Stamina)'}</button></div>
    <h2>Libra</h2>${c.libra?'<p>Already called in this book.</p><div class="row"><button data-a="unlibra">Mark as unused</button></div>':'<p>Your goddess will answer once in this book.</p><div class="row"><button class="go" data-a="dlg:libra">Call on Libra</button></div>'}
    <h2>Curses and diseases</h2>${list('curses',c.curses,'None. Long may it last.')}${add('curse','Curse or disease')}`,
   fight:c=>{const f=c.foes.find(x=>x.id===c.foe&&x.stamina>0);return`${stam(c)}<h2>Enemies</h2>${c.foes.map(x=>`<div class="li ${x===f?'on':''}"><div><b>${esc(x.n)}</b><small>Skill ${x.skill}, Stamina ${x.stamina} of ${x.stamina0}</small></div>${x.stamina?`${x===f?'':`<button data-a="foe:${x.id}">Target</button>`}<button data-a="foeSt:${x.id}:-1" aria-label="Enemy Stamina down">−</button><button data-a="foeSt:${x.id}:1" aria-label="Enemy Stamina up">+</button>`:'Defeated'}</div>`).join('')||'<p class="soft">Add the enemy from your page to start rolling.</p>'}
    <div class="row" style="margin-top:12px"><button class="${c.foes.length?'':'go'}" data-a="dlg:foe">Add enemy</button>${c.foes.length?'<button data-a="endFight">Clear fight</button>':''}</div>
-   ${c.log?`<div class="log" aria-live="polite">${esc(c.log)}</div>`:''}
    ${c.foes.length?`<div class="row" style="margin-top:12px"><button class="go" data-a="round" ${f&&c.stamina?'':'disabled'}>Roll attack round</button>${c.last?`<button data-a="fightLuck">Use Luck (${c.luck})</button>`:''}</div>
-   <div class="li"><div>Attack bonus or penalty<small>For weapons and conditions</small></div><button data-a="mod:-1" aria-label="Attack bonus down">−</button><b>${c.mod>0?'+':''}${c.mod}</b><button data-a="mod:1" aria-label="Attack bonus up">+</button></div><div class="row" style="margin-top:12px"><button data-a="flee">Escape, if the text allows (−2 Stamina)</button></div>`:''}`},
+   `:''}${c.log?`<div class="log" aria-live="polite">${c.throw?`<div class="dice ${fresh?'fresh':''}">${diceHtml(c.throw)}</div>`:''}<div class="after">${esc(c.log)}</div></div>`:''}${c.foes.length?`<div class="li"><div>Attack bonus or penalty<small>For weapons and conditions</small></div><button data-a="mod:-1" aria-label="Attack bonus down">−</button><b>${c.mod>0?'+':''}${c.mod}</b><button data-a="mod:1" aria-label="Attack bonus up">+</button></div><div class="row" style="margin-top:12px"><button data-a="flee">Escape, if the text allows (−2 Stamina)</button></div>`:''}`},
   pack:c=>`<div class="pick"><div class="big stat">Gold pieces<b>${c.gold}</b>${pm('res:gold','Gold')}</div><div class="big stat">Meals<b>${c.food}</b>${pm('res:food','Meals')}</div></div>${add('gold','Gold gained, or −3 if spent','n','inputmode="text" pattern="[+\\-]?[0-9]+"')}
    <h2>Equipment</h2>${list('items',c.items,'Your pack is empty.')}${add('item','New item')}`,
   magic:c=>`${stam(c)}<h2>Cast a spell</h2><p>Choose the spell in your book, then pay its Stamina cost here.</p><div class="row">${[1,2,3,4,5].map(n=>`<button class="go" data-a="pay:${n}">−${n}</button>`).join('')}</div>`,
@@ -181,15 +198,16 @@ const views={
 function draw(){
   const c=C();$('hero').className='hero'+(c&&tab!=='sheet'?' low':'');$('nm').textContent=c?c.name:'Sorcery!';$('sub').textContent=c?`${c.kind==='wizard'?'Wizard':'Warrior'}, ${BOOKS[c.book]}`:BOOKS[0];$('undo').hidden=!hist.length;
   if(c&&c.kind!=='wizard'&&tab==='magic')tab='sheet';
-  $('nav').hidden=!c;$('nav').innerHTML=[['sheet','Sheet'],['fight','Fight'],['pack','Pack'],['magic','Magic'],['journal','Journal']].filter(t=>t[0]!=='magic'||c?.kind==='wizard').map(([k,l])=>`<button data-a="tab:${k}" ${k===tab?'aria-current="page"':''}>${l}</button>`).join('');
+  $('nav').hidden=!c;$('nav').innerHTML=[['sheet','Sheet'],['fight','Fight'],['pack','Pack'],['magic','Magic'],['journal','Journal']].filter(t=>t[0]!=='magic'||c?.kind==='wizard').map(([k,l])=>`<button data-a="tab:${k}" ${k===tab?'aria-current="page"':''}>${l}</button>`).join('')+'<button class="throw" data-a="tray" aria-label="Throw dice"><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true"><rect x="4" y="4" width="22" height="22" rx="5" fill="#fff6dc" transform="rotate(12 15 15)"/><g fill="#2a1a10" transform="rotate(12 15 15)"><circle cx="10" cy="10" r="2.2"/><circle cx="20" cy="10" r="2.2"/><circle cx="15" cy="15" r="2.2"/><circle cx="10" cy="20" r="2.2"/><circle cx="20" cy="20" r="2.2"/></g></svg></button>';
   const keep={};for(const e of $('main').querySelectorAll('input'))if(e.value&&e.id&&!e.dataset.sent)keep[e.id]=e.value;
   $('main').innerHTML=c?views[tab](c):`<h2>Leave Analand</h2><p>Create a character, then keep this beside the book. It holds your scores, pack and journal, and rolls the dice when you want it to.</p><div class="row" style="margin-top:16px"><button class="go" data-a="dlg:hero:new">Create a character</button></div>`;
+  fresh=false;
   for(const i in keep)if($(i))$(i).value=keep[i];
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const[k,...a]=b.dataset.a.split(':');const sel=b.dataset.a;act[k]?.(...a);if(!b.isConnected)[...document.querySelectorAll('#main [data-a],#nav [data-a]')].find(x=>x.dataset.a===sel)?.focus({preventScroll:true})});
 document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,k=f.dataset.s;if(!submit[k])return;const v=Object.fromEntries(new FormData(f)),arg=dlgNow?.[1];for(const i of f.querySelectorAll('input'))i.dataset.sent=1;const inDlg=f.id==='f';if(inDlg)$('dlg').close();submit[k](v,inDlg?arg:undefined);for(const i of f.querySelectorAll('input'))delete i.dataset.sent});
-document.addEventListener('change',e=>{if(e.target.name==='kind'&&dlgNow?.[1]==='new'&&$('f').skill.value)act.rollNew()});
-document.addEventListener('input',e=>{if(e.target.id==='notes'){const c=C();c.notes=e.target.value;touch(c)}});
+document.addEventListener('change',e=>{if(e.target.name==='kind'&&$('r-skill').dataset.n)$('f').skill.value=+$('r-skill').dataset.n+(e.target.value==='wizard'?4:6)});
+document.addEventListener('input',e=>{const own=$('r-'+e.target.name);if(own){own.innerHTML='';delete own.dataset.n}if(e.target.id==='notes'){const c=C();c.notes=e.target.value;touch(c)}});
 
 // Backup files may come from other people: rebuild every field, never trust types or ids.
 const str=(v,n=200)=>typeof v==='string'?v.slice(0,n):'',int=(v,a,b,d)=>Number.isFinite(+v)&&v!==null?clamp(Math.trunc(+v),a,b):d,arr=v=>Array.isArray(v)?v.slice(0,300).filter(x=>x&&typeof x==='object'):[];

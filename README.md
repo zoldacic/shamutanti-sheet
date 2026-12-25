@@ -1,7 +1,7 @@
 # Shamutanti Sheet
 
 A phone-friendly character sheet for the gamebook *Sorcery! The Shamutanti Hills* by Steve Jackson.
-It tracks Skill, Stamina, Luck, gold, meals, equipment, curses and Libra, rolls dice, runs fights
+It tracks Skill, Stamina, Luck, gold, meals, equipment, curses and Libra, throws 3D dice, runs fights
 and keeps a journal of references you can return to. It contains no book text and no spell list:
 you need your own copy of the book.
 

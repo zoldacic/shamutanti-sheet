@@ -56,6 +56,30 @@ test('a fight, with luck on a wound', async (t) => {
   await tap(p, 'Use Luck (10)'); const c = await hero(p); assert.deepEqual([c.foes[0].stamina, c.luck], [2, 9]);
 });
 
+test('thrown dice land on the numbers they report', async (t) => {
+  const p = await open(t); await create(p, 'Mage', true);
+  const top = () => p.evaluate(() => [...document.querySelectorAll('#td .die')].map((d) => {
+    // The face whose centre is nearest the viewer once the dice settle.
+    d.style.animation = 'none'; const m = new DOMMatrix(getComputedStyle(d).transform);
+    return [...d.children].map((f) => [m.multiply(new DOMMatrix(getComputedStyle(f).transform)).transformPoint({ x: 0, y: 0, z: 0 }).z, f.children.length]).sort((a, b) => b[0] - a[0])[0][1];
+  }));
+  await p.getByRole('button', { name: 'Throw dice' }).click();
+  for (let n = 1; n <= 6; n++) {
+    await p.evaluate((v) => { Math.random = () => (v - 0.5) / 6; }, n);
+    await tap(p, 'Throw 3'); assert.deepEqual(await top(), [n, n, n]);
+    assert.equal(await p.textContent('#tt'), `${n} + ${n} + ${n} = ${3 * n}`);
+  }
+  await tap(p, 'Close'); assert.equal(await p.isHidden('#toast'), true);
+  assert.equal(await p.evaluate(() => document.querySelector('#scroll').scrollWidth), 360);
+});
+
+test('changing class keeps the rolled die and typed scores', async (t) => {
+  const p = await open(t); await tap(p, 'Create a character');
+  await p.evaluate(() => { Math.random = () => 0.5; }); await tap(p, 'Roll the dice');
+  assert.equal(await p.inputValue('#d-skill'), '10'); await p.check('#k2'); assert.equal(await p.inputValue('#d-skill'), '8');
+  await p.fill('#d-skill', '7'); await p.check('#k1'); assert.equal(await p.inputValue('#d-skill'), '7');
+});
+
 test('paying for spells, and returning to a reference', async (t) => {
   const p = await open(t); await create(p, 'Mage', true);
   await tap(p, 'Journal'); await p.fill('#j-ref', '178'); await tap(p, 'Save reference');

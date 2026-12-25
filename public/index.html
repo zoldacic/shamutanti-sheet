@@ -2,6 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <title>Shamutanti Sheet</title>
 <meta name="description" content="A free, unofficial character sheet for the gamebook Sorcery! The Shamutanti Hills. Works offline on your phone.">
+<meta name="version" content="__VERSION__">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="theme-color" content="#f7cf62">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -92,13 +93,13 @@ const PIPS=[[],[5],[1,9],[1,5,9],[1,3,7,9],[1,3,5,7,9],[1,3,4,6,7,9]],FACES=[[1,
 const die=(n,k,z)=>`<span class="tilt"><b class="die ${k%2?'b':''}" style="--x:${TURN[n][0]}deg;--y:${TURN[n][1]}deg">${FACES.map(([f,t])=>`<i style="transform:rotate3d(${t}) translateZ(${z}px)">${PIPS[f].map(q=>`<u style="grid-area:${Math.ceil(q/3)}/${(q-1)%3+1}"></u>`).join('')}</i>`).join('')}</b></span>`;
 const diceHtml=(g,z=19)=>g.map(x=>`<div role="img" aria-label="${esc(x.l||'Dice')}: ${x.d.join(', ')}">${x.l?`<span>${esc(x.l)}</span>`:''}${x.d.map((n,k)=>die(n,k,z)).join('')}</div>`).join('');
 let fresh=false;
-function say(m,u,dice,tray){$('tu').hidden=!u;$('td').hidden=!dice;$('td').className='dice fresh';$('td').innerHTML=dice?diceHtml(dice):'';$('tt').className=dice?'after':'';$('tt').textContent=m;$('tr').hidden=!tray;$('toast').hidden=false;clearTimeout(toastT);if(!tray)toastT=setTimeout(()=>$('toast').hidden=true,dice?8000:6000)}
+function say(m,u,dice,tray){$('tu').hidden=!u;$('td').hidden=!dice;$('td').className='dice fresh';$('td').innerHTML=dice?diceHtml(dice):'';$('tt').className=dice?'after':'';$('tt').textContent=m;$('tr').hidden=!tray;$('toast').hidden=false;clearTimeout(toastT);if(!tray)toastT=setTimeout(act.hush,dice?8000:6000)}
 const luckRoll=c=>{const a=d6(),b=d6(),ok=a+b<=c.luck,was=c.luck;c.luck=Math.max(0,c.luck-1);return{ok,d:[a,b],t:`Rolled ${a} + ${b} = ${a+b} against Luck ${was}: ${ok?'lucky':'unlucky'}`}};
 const kit=()=>[{id:uid(),n:'Sword',q:1},{id:uid(),n:'Backpack',q:1}];
 
 const act={
-  tab(t){tab=t;$('toast').hidden=true;$('scroll').scrollTop=0;draw()},
-  hush(){$('toast').hidden=true},
+  tab(t){tab=t;$('toast').hidden=true;$('scroll').scrollTop=0;draw();update()},
+  hush(){$('toast').hidden=true;update()},
   undo(){const h=hist.pop();if(!h)return;const o=JSON.parse(h[1]);o.upd=S.chars[h[0]]?.upd||0;S.chars[h[0]]=o;S.cur=h[0];touch(o);draw();say('Undone')},
   dlg(k,arg){openDlg(k,arg)},
   close(){$('dlg').close()},
@@ -171,7 +172,7 @@ const dialogs={
    <p class="soft" style="margin-top:20px">To install, choose Add to Home Screen in your browser's menu. It then works offline.</p><p class="soft">An unofficial fan-made aid. You need your own copy of the book. Not affiliated with or endorsed by the author or publishers of Sorcery!</p><div class="row"><button type="button" data-a="close">Close</button></div>`}
 };
 function openDlg(k,arg,vals){dlgNow=[k,arg];$('dlg').innerHTML=`<form id="f" data-s="${k}">${dialogs[k](arg)}</form>`;if(vals)for(const e of $('f').elements)if(e.name in vals)e.type==='radio'?e.checked=e.value===vals[e.name]:e.value=vals[e.name];if(!$('dlg').open)$('dlg').showModal()}
-$('dlg').addEventListener('close',()=>{dlgNow=null});
+$('dlg').addEventListener('close',()=>{dlgNow=null;setTimeout(update,300)});
 
 const pm=(a,l)=>`<div class="pm"><button data-a="${a}:-1" aria-label="${l} down">−</button><button data-a="${a}:1" aria-label="${l} up">+</button></div>`;
 const small=(k,l,c)=>`<div class="big stat">${l}<b>${c[k]}</b><span class="soft">of ${c[k+'0']}</span>${pm('st:'+k,l)}</div>`;
@@ -224,7 +225,26 @@ $('file').addEventListener('change',async e=>{
     const got=arr(d.chars).map(x=>clean(x));for(const c of got){S.chars[c.id]=c;touch(c)}S.cur=got[0].id;local();if($('dlg').open)$('dlg').close();draw();say(`Restored ${got.map(c=>c.name).join(', ')}. Characters you already had are still in the menu.`)}
   catch{if($('dlg').open)$('dlg').close();say('That file is not a Shamutanti Sheet backup.')}});
 addEventListener('storage',e=>{if(e.key===KEY&&e.newValue){try{const s=JSON.parse(e.newValue);S.chars=s.chars;if(document.activeElement?.id!=='notes')draw()}catch{}}});
+// Updates itself. The deploy writes the same version into this page and version.json; when they differ,
+// reload once nothing is half-typed or showing, then put the tab, scroll position and undo steps back.
+const VERSION=document.querySelector('meta[name=version]').content,RESUME='shamutanti-resume',TRIED='shamutanti-tried';let latest=VERSION;
+const inUse=()=>$('dlg').open||!$('toast').hidden||document.activeElement?.matches('input,textarea')||[...$('main').querySelectorAll('input')].some(e=>e.value);
+function update(){
+  if(latest===VERSION||inUse())return;
+  // If the server still hands out the old page, wait before trying again, so this can never loop.
+  try{const t=JSON.parse(sessionStorage.getItem(TRIED));if(t&&t.v===latest&&Date.now()-t.at<300000)return;
+    sessionStorage.setItem(TRIED,JSON.stringify({v:latest,at:Date.now()}))}catch{return}
+  try{sessionStorage.setItem(RESUME,JSON.stringify({from:VERSION,tab,top:$('scroll').scrollTop,hist:hist.slice(-10)}))}catch{}
+  location.reload()}
+async function check(){
+  if(VERSION.startsWith('__')||document.visibilityState!=='visible')return;
+  try{const r=await fetch('version.json',{cache:'no-store'});if(r.ok){const v=(await r.json()).version;if(typeof v==='string'&&v)latest=v}}catch{}
+  update()}
+let back=null;try{back=JSON.parse(sessionStorage.getItem(RESUME));sessionStorage.removeItem(RESUME)}catch{}
+if(back){if(views[back.tab])tab=back.tab;hist=back.hist||[]}
 draw();
+if(back){$('scroll').scrollTop=back.top;if(back.from!==VERSION)say('The app was updated.')}
+document.addEventListener('visibilitychange',check);addEventListener('online',check);setInterval(check,900000);check();
 navigator.storage?.persist?.().catch(()=>{});
 if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }

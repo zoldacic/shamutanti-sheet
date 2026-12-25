@@ -7,11 +7,15 @@ import { chromium } from 'playwright';
 
 const root = new URL('../public/', import.meta.url), base = '/shamutanti-sheet/';
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
-let server, browser, url;
+let server, browser, url, release = null, stale = false;
+const versioned = '/versioned/';
 before(async () => {
   server = createServer(async (q, r) => {
     try {
-      const f = q.url.slice(base.length) || 'index.html', body = await readFile(new URL(f, root));
+      const v = q.url.startsWith(versioned) && release, f = q.url.slice((v ? versioned : base).length) || 'index.html';
+      if (v && f === 'version.json') return r.end(JSON.stringify({ version: v }));
+      let body = await readFile(new URL(f, root));
+      if (v && /html|js$/.test(f)) body = body.toString().replace('__VERSION__', stale ? 'one' : v);
       r.writeHead(200, { 'content-type': types[extname(f)] ?? 'text/plain' }).end(body);
     } catch { r.writeHead(404).end(); }
   });
@@ -102,6 +106,24 @@ test('a hostile backup cannot run code', async (t) => {
   await p.locator('#nav').waitFor();
   for (const n of ['Fight', 'Pack', 'Journal', 'Return', 'Pack', 'Sheet', 'Menu']) await tap(p, n);
   assert.deepEqual(await p.evaluate(() => [window.bad, document.querySelectorAll('img').length]), [undefined, 0]);
+});
+
+test('updates itself, but not while in use', async (t) => {
+  release = 'one'; const p = await open(t); await p.goto(url.replace(base, versioned)); await create(p);
+  const version = () => p.getAttribute('meta[name=version]', 'content'), check = () => p.evaluate(() => dispatchEvent(new Event('online')));
+  await p.evaluate(() => navigator.serviceWorker.ready);
+  await tap(p, 'Pack'); await tap(p, 'Gold up'); await p.fill('#a-item', 'Ro');
+  release = 'two'; await Promise.all([p.waitForResponse(/version\.json/), check()]); await p.waitForTimeout(300);
+  assert.equal(await version(), 'one'); assert.equal(await p.inputValue('#a-item'), 'Ro');
+  await p.fill('#a-item', ''); await p.evaluate(() => document.activeElement.blur()); await check();
+  await p.waitForFunction(() => document.querySelector('meta[name=version]').content === 'two');
+  assert.equal(await p.textContent('#tt'), 'The app was updated.');
+  assert.equal(await p.locator('#nav [aria-current]').textContent(), 'Pack'); assert.equal((await hero(p)).gold, 21);
+  await p.click('#undo'); assert.equal((await hero(p)).gold, 20);
+  // A server that announces a version but still serves the old page must not cause a reload loop.
+  let loads = 0; p.on('load', () => loads++); await tap(p, 'Sheet'); stale = true; release = 'three';
+  await check(); await p.waitForTimeout(500); await tap(p, 'Close'); await check(); await p.waitForTimeout(700);
+  assert.equal(loads, 1);
 });
 
 test('works offline once opened', async (t) => {

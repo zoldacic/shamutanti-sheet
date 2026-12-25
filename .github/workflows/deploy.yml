@@ -26,6 +26,11 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm test
+      - name: Stamp the version, so open apps notice the update
+        run: |
+          sed -i "s/__VERSION__/$GITHUB_SHA/" public/index.html public/sw.js
+          echo "{\"version\":\"$GITHUB_SHA\"}" > public/version.json
+          test "$(grep -l "$GITHUB_SHA" public/index.html public/sw.js public/version.json | wc -l)" = 3
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

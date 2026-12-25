@@ -14,6 +14,9 @@ Every push to `main` runs the tests and publishes `public/` to GitHub Pages
 Characters are stored only in each person's browser. Nothing is uploaded. **Menu → Save backup**
 writes them to a file, and **Restore backup** brings them back or moves them to another phone.
 
+The app updates itself: it checks for a new version when opened, when you return to it and every
+15 minutes, then reloads once you're not typing or in a dialog. Saved characters are kept.
+
 ## Development
 
 There is no build step: the app is `public/index.html`.

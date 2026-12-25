@@ -1,6 +1,6 @@
 // Offline support. Pages come from the network when possible, so updates arrive on the next open.
-// Change the number when an icon or font file changes.
-const APP = 'shamutanti-app-v1';
+// The deploy fills in the version, so every release gets a fresh cache.
+const APP = 'shamutanti-app-__VERSION__';
 const FILES = ['./', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   'fonts/alegreya-sans-latin-400-normal.woff2',
   'fonts/alegreya-sans-latin-500-normal.woff2',
